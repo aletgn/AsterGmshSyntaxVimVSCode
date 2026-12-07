@@ -1,12 +1,11 @@
 """Extract Gmsh vocabulary from its lexer, parser, options and field registry."""
 
-import argparse
 from collections import defaultdict
 from itertools import product
 from pathlib import Path
 import re
 
-from catalogue import json_text, upstream_files
+from catalogue import extract_catalogue, upstream_files
 
 LEXER = "src/parser/Gmsh.l"
 PARSER = "src/parser/Gmsh.y"
@@ -135,8 +134,4 @@ def extract(source: Path, version: str) -> dict:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="official source tar archive or unpacked directory")
-    parser.add_argument("version", help="source version, e.g. 4.15.2")
-    args = parser.parse_args()
-    print(json_text(extract(args.source, args.version)), end="")
+    extract_catalogue("gmsh", extract, __doc__)

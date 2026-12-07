@@ -1,6 +1,7 @@
-catalogues/
+/catalogues/
 __pycache__/
-vim/syntax
-**/syntaxes
-**.snippets.json
-release/
+/vim/**/syntax/
+/vscode/**/syntaxes/
+/vscode/**/*.snippets.json
+/release/
+/aux/

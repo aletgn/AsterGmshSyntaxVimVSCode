@@ -1,11 +1,10 @@
 """Extract Code_Aster syntax names without importing Code_Aster."""
 
-import argparse
 import ast
 from collections import defaultdict
 from pathlib import Path
 
-from catalogue import json_text, upstream_files
+from catalogue import extract_catalogue, upstream_files
 
 COMMANDS = "code_aster/Cata/Commands/"
 COMMONS = "code_aster/Cata/Commons/"
@@ -107,8 +106,4 @@ def extract(source: Path, version: str) -> dict:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="official source tar archive or unpacked directory")
-    parser.add_argument("version", help="source tag, e.g. 16.8.0")
-    args = parser.parse_args()
-    print(json_text(extract(args.source, args.version)), end="")
+    extract_catalogue("aster", extract, __doc__)

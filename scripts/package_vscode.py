@@ -56,6 +56,21 @@ def content_types() -> bytes:
     return ET.tostring(document, encoding="utf-8", xml_declaration=True)
 
 
+def write_archive(output: Path, files: dict[str, bytes]) -> Path:
+    """Write a deterministic ZIP and replace the output only on success."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temporary:
+        candidate = Path(temporary) / output.name
+        with ZipFile(candidate, "w") as archive:
+            for name, content in sorted(files.items()):
+                entry = ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, content, compress_type=ZIP_DEFLATED)
+        candidate.replace(output)
+    return output
+
+
 def package(extension: str, output_dir: Path) -> Path:
     """Create one reproducible VSIX and replace an existing package atomically."""
     if extension not in EXTENSIONS:
@@ -78,23 +93,15 @@ def package(extension: str, output_dir: Path) -> Path:
             raise ValueError(f"Invalid extension file path: {path}")
         files[f"extension/{path.as_posix()}"] = (folder / path).read_bytes()
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output = output_dir / f'{extension}-{manifest["version"]}.vsix'
-    with TemporaryDirectory(dir=output_dir) as temporary:
-        candidate = Path(temporary) / output.name
-        with ZipFile(candidate, "w") as archive:
-            for name, content in sorted(files.items()):
-                entry = ZipInfo(name)
-                entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
-                archive.writestr(entry, content, compress_type=ZIP_DEFLATED)
-        candidate.replace(output)
-    return output
+    return write_archive(output_dir / f'{extension}-{manifest["version"]}.vsix', files)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("extension", choices=EXTENSIONS)
-    parser.add_argument("--out-dir", type=Path, default=ROOT / "aux" / "vsix")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "release")
     args = parser.parse_args()
-    print(package(args.extension, args.out_dir))
+    try:
+        print(package(args.extension, args.out_dir))
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Could not package {args.extension}: {error}\n")

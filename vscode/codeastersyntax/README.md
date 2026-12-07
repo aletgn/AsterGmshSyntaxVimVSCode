@@ -6,7 +6,7 @@ Type the start of a keyword and select its snippet from the suggestion list to i
 
 ## Install
 
-Copy this directory into your VS Code extensions directory and reload VS Code. The default on Linux and macOS is `~/.vscode/extensions`. Alternatively, build from the repository root with `python3 -B scripts/package_vscode.py codeastersyntax` and select **Install from VSIX** for the file in `aux/vsix/`. The highlighting-only package was installed and verified using the VS Code 1.148.0 CLI.
+After generating the Code_Aster files, copy this directory into your VS Code extensions directory and reload VS Code. The default on Linux and macOS is `~/.vscode/extensions`. Alternatively, build from the repository root with `python3 -B scripts/package_vscode.py codeastersyntax` and select **Install from VSIX** for the file in `release/`. The highlighting-only package was installed and verified using the VS Code 1.148.0 CLI.
 
 The VS Code language ID is `aster`. The TextMate root scope is `source.python.aster`. Operand highlighting recognises known names inside catalogue calls and is lexical.
 

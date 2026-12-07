@@ -1,5 +1,10 @@
 let s:root = fnamemodify(expand('<sfile>:p'), ':h:h')
-let &runtimepath = escape(s:root . '/vim', ',') . ',' . &runtimepath
+let s:runtimes = {'aster': 'codeaster', 'gmsh': 'gmsh'}
+let s:languages = empty($SYNTAX_TEST_LANGUAGE) ? ['aster', 'gmsh'] : [$SYNTAX_TEST_LANGUAGE]
+let &runtimepath = escape($VIMRUNTIME, ',')
+for s:language in s:languages
+  let &runtimepath = escape(s:root . '/vim/' . s:runtimes[s:language], ',') . ',' . &runtimepath
+endfor
 filetype on
 syntax enable
 set ignorecase
@@ -10,7 +15,8 @@ let s:catalogue_groups = {
       \ }
 let s:tests = json_decode(join(readfile(s:root . '/tests/highlighting.json'), "\n"))
 let s:count = 0
-for [s:language, s:fixture] in items(s:tests)
+for s:language in s:languages
+  let s:fixture = s:tests[s:language]
   execute 'edit ' . fnameescape(s:root . '/tests/fixtures/' . s:fixture.file)
   call assert_equal(s:language, &filetype, s:fixture.file)
   for [s:line, s:needle, s:expected, s:unused, s:occurrence, s:span] in s:fixture.cases

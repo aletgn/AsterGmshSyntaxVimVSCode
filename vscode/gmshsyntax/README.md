@@ -6,7 +6,7 @@ Type the start of a keyword and select its snippet from the suggestion list to i
 
 ## Install
 
-Copy this directory into your VS Code extensions directory and reload VS Code. The default on Linux and macOS is `~/.vscode/extensions`. Alternatively, build from the repository root with `python3 -B scripts/package_vscode.py gmshsyntax` and select **Install from VSIX** for the file in `aux/vsix/`. The highlighting-only package was installed and verified using the VS Code 1.148.0 CLI.
+After generating the Gmsh files, copy this directory into your VS Code extensions directory and reload VS Code. The default on Linux and macOS is `~/.vscode/extensions`. Alternatively, build from the repository root with `python3 -B scripts/package_vscode.py gmshsyntax` and select **Install from VSIX** for the file in `release/`. The highlighting-only package was installed and verified using the VS Code 1.148.0 CLI.
 
 The VS Code language ID is `gmsh`. Use `source.gmsh` for TextMate theme overrides. Some parser-dependent words and indexed options use lexical matching.
 

@@ -12,7 +12,8 @@ const candidates = [
   "/snap/code/current/usr/share/code/resources/app"
 ].filter(Boolean);
 const app = candidates.find(folder =>
-  fs.existsSync(path.join(folder, "extensions", "python", "package.json"))
+  fs.existsSync(path.join(folder, "package.json")) &&
+  (fs.existsSync(path.join(folder, "node_modules.asar")) || fs.existsSync(path.join(folder, "node_modules")))
 );
 assert(app, "Set VSCODE_APP_ROOT to the installed VS Code resources/app directory.");
 
@@ -79,11 +80,19 @@ function checkFixture(grammar, test, absence) {
 }
 
 async function main() {
+  const targets = {
+    aster: ["codeastersyntax", /^(support\.function|variable\.parameter)\..*\.aster$/],
+    gmsh: ["gmshsyntax", /^(keyword\.(control|other|operator\.boolean)|storage\.type|support\.|variable\.other).*\.gmsh$/]
+  };
+  const args = process.argv.slice(2);
+  assert(args.length === 0 || (args.length === 2 && args[0] === "--language" &&
+    Object.hasOwn(targets, args[1])), "Usage: test_textmate.cjs [--language aster|gmsh]");
+  const languages = args.length ? [args[1]] : Object.keys(targets);
   const fixtures = readJson(path.join(__dirname, "highlighting.json"));
   const grammarFiles = new Map();
-  registerGrammars(path.join(app, "extensions", "python"), grammarFiles);
-  const aster = registerGrammars(path.join(root, "vscode", "codeastersyntax"), grammarFiles);
-  const gmsh = registerGrammars(path.join(root, "vscode", "gmshsyntax"), grammarFiles);
+  if (languages.includes("aster")) {
+    registerGrammars(path.join(app, "extensions", "python"), grammarFiles);
+  }
   await oniguruma.loadWASM(fs.readFileSync(wasmPath));
   const registry = new textmate.Registry({
     onigLib: Promise.resolve({
@@ -95,12 +104,14 @@ async function main() {
       return filename ? textmate.parseRawGrammar(fs.readFileSync(filename, "utf8"), filename) : null;
     }
   });
-  checkFixture(await registry.loadGrammar(aster), fixtures.aster,
-    /^(support\.function|variable\.parameter)\..*\.aster$/);
-  checkFixture(await registry.loadGrammar(gmsh), fixtures.gmsh,
-    /^(keyword\.(control|other|operator\.boolean)|storage\.type|support\.|variable\.other).*\.gmsh$/);
-  console.log(fixtures.aster.cases.length + fixtures.gmsh.cases.length +
-    " TextMate highlighting checks passed");
+  let count = 0;
+  for (const language of languages) {
+    const [extension, absence] = targets[language];
+    const scope = registerGrammars(path.join(root, "vscode", extension), grammarFiles);
+    checkFixture(await registry.loadGrammar(scope), fixtures[language], absence);
+    count += fixtures[language].cases.length;
+  }
+  console.log(count + " TextMate highlighting checks passed");
   registry.dispose();
 }
 

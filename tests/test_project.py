@@ -1,6 +1,8 @@
 """Catalogue, generation, manifest and local installation regression tests."""
 
+import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -16,11 +18,24 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from generate import generated_files, load_catalogue, main as generate_main
-from package_vscode import EXTENSIONS, VSIX_NS, package
+from package_vim import package as package_vim
+from package_vscode import VSIX_NS, package
+
+TARGETS = {
+    "aster": ("codeaster", "codeastersyntax", ".comm"),
+    "gmsh": ("gmsh", "gmshsyntax", ".geo"),
+}
+LANGUAGES = tuple(TARGETS)
+
+
+def temporary_workspace():
+    return TemporaryDirectory(prefix=".test-", dir=ROOT)
 
 
 class ProjectTests(unittest.TestCase):
-    def test_catalogues(self):
+    def test_aster_catalogue(self):
+        if "aster" not in LANGUAGES:
+            self.skipTest("Code_Aster was not selected")
         aster = load_catalogue(ROOT / "catalogues/aster.json", "aster")
         self.assertIn("DEFI_MATERIAU", aster["commands"]["definition"])
         self.assertIn("AFFE_MODELE", aster["commands"]["assignment"])
@@ -29,13 +44,19 @@ class ProjectTests(unittest.TestCase):
         self.assertNotIn("MODE_ITER_INVMODE_ITER_SIMULT", {
             name for group in aster["commands"].values() for name in group
         })
+
+    def test_gmsh_catalogue(self):
+        if "gmsh" not in LANGUAGES:
+            self.skipTest("Gmsh was not selected")
         gmsh = load_catalogue(ROOT / "catalogues/gmsh.json", "gmsh")
         self.assertIn("For", gmsh["keywords"]["control"])
         self.assertNotIn("for", gmsh["keywords"]["control"])
         self.assertIn("Mesh.MeshSizeMax", gmsh["options"])
 
     def test_duplicate_definitions_rejected(self):
-        with TemporaryDirectory() as temporary:
+        if "gmsh" not in LANGUAGES:
+            self.skipTest("Gmsh was not selected")
+        with temporary_workspace() as temporary:
             path = Path(temporary) / "gmsh.json"
             original = (ROOT / "catalogues/gmsh.json").read_text(encoding="utf-8")
             path.write_text('{"schema_version": 1, "schema_version": 1}', encoding="utf-8")
@@ -53,9 +74,10 @@ class ProjectTests(unittest.TestCase):
                 load_catalogue(path, "gmsh")
 
     def test_reproducible_editor_files(self):
-        files = generated_files()
-        self.assertEqual(files, generated_files())
-        self.assertEqual(len(files), 6)
+        language = LANGUAGES[0] if len(LANGUAGES) == 1 else None
+        files = generated_files(language=language)
+        self.assertEqual(files, generated_files(language=language))
+        self.assertEqual(len(files), 3 * len(LANGUAGES))
         for path, content in files.items():
             with self.subTest(path=path):
                 self.assertEqual(path.read_bytes(), content.encode("utf-8"))
@@ -63,16 +85,58 @@ class ProjectTests(unittest.TestCase):
                     self.assertTrue(json.loads(content)["patterns"])
 
     def test_check_reports_stale_output(self):
-        stale = ROOT / "vim/syntax/aster.vim"
-        with patch("generate.generated_files", return_value={stale: "stale"}):
-            with patch.object(sys, "argv", ["generate.py", "--check"]):
+        language = LANGUAGES[0]
+        runtime, _, _ = TARGETS[language]
+        stale = Path("vim") / runtime / "syntax" / f"{language}.vim"
+        with patch("generate.generated_files", return_value={ROOT / stale: "stale"}) as generate:
+            with patch.object(sys, "argv", ["generate.py", "--check", "--language", language]):
                 with patch("sys.stderr") as stderr:
                     self.assertEqual(generate_main(), 1)
-        self.assertIn("vim/syntax/aster.vim", stderr.write.call_args_list[0].args[0])
+        generate.assert_called_once_with(language=language)
+        self.assertIn(stale.as_posix(), stderr.write.call_args_list[0].args[0])
+
+    def test_generation_in_clean_workspace(self):
+        for language in LANGUAGES:
+            with self.subTest(language=language), temporary_workspace() as temporary:
+                directory = Path(temporary)
+                shutil.copytree(ROOT / "scripts", directory / "scripts",
+                                ignore=shutil.ignore_patterns("__pycache__"))
+                (directory / "templates").mkdir(parents=True, exist_ok=True)
+                for suffix in (".vim", ".tmLanguage.json"):
+                    shutil.copyfile(ROOT / "templates" / f"{language}{suffix}",
+                                    directory / "templates" / f"{language}{suffix}")
+                catalogue = Path("catalogues") / f"{language}.json"
+                (directory / catalogue).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / catalogue, directory / catalogue)
+
+                runtime, extension, _ = TARGETS[language]
+                output_paths = {
+                    Path("vim") / runtime / "syntax" / f"{language}.vim",
+                    Path("vscode") / extension / "syntaxes" / f"{language}.tmLanguage.json",
+                    Path("vscode") / extension / f"{language}.snippets.json",
+                }
+                command = [sys.executable, directory / "scripts/generate.py", "--language", language]
+                before = {path.relative_to(directory) for path in directory.rglob("*")}
+                check = subprocess.run([*command, "--check"], cwd=directory / "scripts",
+                                       capture_output=True, text=True, timeout=30)
+                self.assertEqual(check.returncode, 1, check.stderr)
+                for path in output_paths:
+                    self.assertIn(f"Out of date: {path}", check.stderr)
+                self.assertEqual(before, {path.relative_to(directory) for path in directory.rglob("*")})
+
+                subprocess.run([sys.executable, "-B", *command[1:]], cwd=directory / "scripts",
+                               check=True, timeout=30)
+                files = {path.relative_to(directory) for path in directory.rglob("*") if path.is_file()}
+                self.assertEqual(output_paths, files - before)
+                timestamps = {path: path.stat().st_mtime_ns for path in directory.rglob("*")}
+                subprocess.run([*command, "--check"], cwd=directory / "scripts", check=True, timeout=30)
+                self.assertEqual(timestamps, {path: path.stat().st_mtime_ns for path in directory.rglob("*")})
+                for path in output_paths:
+                    self.assertEqual((directory / path).read_bytes(), (ROOT / path).read_bytes())
 
     def test_extension_manifests(self):
-        for extension, language, suffix in (("codeastersyntax", "aster", ".comm"),
-                                           ("gmshsyntax", "gmsh", ".geo")):
+        for language in LANGUAGES:
+            _, extension, suffix = TARGETS[language]
             with self.subTest(extension=extension):
                 folder = ROOT / "vscode" / extension
                 manifest = json.loads((folder / "package.json").read_text(encoding="utf-8"))
@@ -99,7 +163,8 @@ class ProjectTests(unittest.TestCase):
                 self.assertEqual((folder / "LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
 
     def test_snippets_match_catalogues(self):
-        for extension, language in (("codeastersyntax", "aster"), ("gmshsyntax", "gmsh")):
+        for language in LANGUAGES:
+            _, extension, _ = TARGETS[language]
             with self.subTest(language=language):
                 catalogue = load_catalogue(ROOT / "catalogues" / f"{language}.json", language)
                 if language == "aster":
@@ -118,51 +183,65 @@ class ProjectTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("vim"), "headless Vim is unavailable")
     def test_vim_highlighting(self):
+        environment = {**os.environ, "SYNTAX_TEST_LANGUAGE": LANGUAGES[0] if len(LANGUAGES) == 1 else ""}
         result = subprocess.run(
             ["vim", "-N", "-u", "NONE", "-i", "NONE", "-n", "-es", "-V1", "-S",
              str(ROOT / "tests/test_vim.vim")],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, timeout=30, env=environment,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+
+class DistributionTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("bash") and shutil.which("install"), "Vim installer tools are unavailable")
     def test_vim_install(self):
-        with TemporaryDirectory() as temporary:
-            destination = Path(temporary) / "runtime with spaces"
-            destination.mkdir()
-            existing = destination / "vimrc"
-            existing.write_text("set number\n", encoding="utf-8")
-            command = ["bash", ROOT / "vim/installSyntax.sh", destination]
-            subprocess.run(command, cwd=temporary, check=True, capture_output=True)
-            runtime_files = {
-                "ftdetect/aster.vim", "ftdetect/gmsh.vim", "syntax/aster.vim", "syntax/gmsh.vim"
-            }
-            self.assertEqual({path.relative_to(destination).as_posix()
-                              for path in destination.rglob("*") if path.is_file()},
-                             runtime_files | {"vimrc"})
-            timestamps = {}
-            for file in runtime_files:
-                self.assertEqual((destination / file).read_bytes(), (ROOT / "vim" / file).read_bytes())
-                timestamps[file] = (destination / file).stat().st_mtime_ns
-            subprocess.run(command, cwd=temporary, check=True, capture_output=True)
-            self.assertEqual(timestamps, {file: (destination / file).stat().st_mtime_ns
-                                          for file in runtime_files})
-            self.assertEqual(existing.read_text(encoding="utf-8"), "set number\n")
-            blocked = Path(temporary) / "blocked"
-            (blocked / "syntax" / "gmsh.vim").mkdir(parents=True)
-            result = subprocess.run(["bash", ROOT / "vim/installSyntax.sh", blocked],
-                                    cwd=temporary, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("Installed", result.stdout)
-            self.assertFalse((blocked / "ftdetect").exists())
+        selections = [(language,) for language in LANGUAGES]
+        if len(LANGUAGES) > 1:
+            selections.append(LANGUAGES)
+        for selected in selections:
+            with self.subTest(languages=selected), temporary_workspace() as temporary:
+                self.check_vim_install(Path(temporary), selected)
+
+    def check_vim_install(self, temporary, languages):
+        destination = temporary / "runtime with spaces"
+        destination.mkdir(parents=True, exist_ok=True)
+        existing = destination / "vimrc"
+        existing.write_text("set number\n", encoding="utf-8")
+        command = ["bash", ROOT / "install_vim.sh"]
+        if len(languages) == 1:
+            command.append(languages[0])
+        command.extend(["--runtime-dir", destination])
+        subprocess.run(command, cwd=temporary, check=True, capture_output=True)
+        runtime_files = {
+            f"{folder}/{language}.vim": ROOT / "vim" / TARGETS[language][0] / folder / f"{language}.vim"
+            for language in languages for folder in ("ftdetect", "syntax")
+        }
+        self.assertEqual({path.relative_to(destination).as_posix()
+                          for path in destination.rglob("*") if path.is_file()},
+                         set(runtime_files) | {"vimrc"})
+        timestamps = {}
+        for file, source in runtime_files.items():
+            self.assertEqual((destination / file).read_bytes(), source.read_bytes())
+            timestamps[file] = (destination / file).stat().st_mtime_ns
+        subprocess.run(command, cwd=temporary, check=True, capture_output=True)
+        self.assertEqual(timestamps, {file: (destination / file).stat().st_mtime_ns
+                                      for file in runtime_files})
+        self.assertEqual(existing.read_text(encoding="utf-8"), "set number\n")
+        blocked = temporary / "blocked"
+        (blocked / "syntax" / f"{languages[-1]}.vim").mkdir(parents=True, exist_ok=True)
+        result = subprocess.run([*command[:-1], blocked], cwd=temporary, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Installed", result.stdout)
+        self.assertFalse((blocked / "ftdetect").exists())
 
     def test_vsix_contents_and_reproducibility(self):
-        with TemporaryDirectory() as temporary:
-            for extension in EXTENSIONS:
+        with temporary_workspace() as temporary:
+            for language in LANGUAGES:
+                _, extension, _ = TARGETS[language]
                 with self.subTest(extension=extension):
                     directory = Path(temporary)
-                    first = package(extension, directory / "first")
-                    second = package(extension, directory / "second")
+                    first = package(extension, directory / "first/release")
+                    second = package(extension, directory / "second/release")
                     self.assertEqual(first.read_bytes(), second.read_bytes())
                     with ZipFile(first) as archive:
                         self.assertIsNone(archive.testzip())
@@ -183,3 +262,41 @@ class ProjectTests(unittest.TestCase):
                         self.assertEqual(archive.read("extension/" + snippet_path),
                                          (ROOT / "vscode" / extension / snippet_path).read_bytes())
                         self.assertFalse(any(".vscode" in name for name in archive.namelist()))
+                        self.assertEqual(first.name, f'{extension}-{manifest["version"]}.vsix')
+                        self.assertEqual(set(archive.namelist()), {
+                            "[Content_Types].xml", "extension.vsixmanifest", "extension/package.json",
+                            "extension/README.md", "extension/CHANGELOG.md", "extension/LICENSE",
+                            "extension/" + grammar["path"].removeprefix("./"), "extension/" + snippet_path,
+                            *("extension/" + item["configuration"].removeprefix("./")
+                              for item in manifest["contributes"]["languages"]),
+                        })
+
+    def test_vim_zip_contents_and_reproducibility(self):
+        for language in LANGUAGES:
+            with self.subTest(language=language), temporary_workspace() as temporary:
+                runtime, extension, suffix = TARGETS[language]
+                directory = Path(temporary)
+                first = package_vim(language, directory / "first/release")
+                second = package_vim(language, directory / "second/release")
+                self.assertEqual(first.name, f"{extension}-vim.zip")
+                self.assertEqual(first.read_bytes(), second.read_bytes())
+                detection = f"ftdetect/{language}.vim"
+                syntax = f"syntax/{language}.vim"
+                with ZipFile(first) as archive:
+                    self.assertIsNone(archive.testzip())
+                    self.assertEqual(set(archive.namelist()), {"README.md", "LICENSE", detection, syntax})
+                    self.assertEqual(archive.read("LICENSE"), (ROOT / "LICENSE").read_bytes())
+                    instructions = archive.read("README.md").decode("utf-8")
+                    for entry in (detection, syntax):
+                        self.assertEqual(archive.read(entry), (ROOT / "vim" / runtime / entry).read_bytes())
+                        self.assertIn(entry, instructions)
+                    self.assertIn(suffix, instructions)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--language", choices=TARGETS)
+    arguments, unittest_args = parser.parse_known_args()
+    if arguments.language:
+        LANGUAGES = (arguments.language,)
+    unittest.main(argv=[sys.argv[0], *unittest_args])

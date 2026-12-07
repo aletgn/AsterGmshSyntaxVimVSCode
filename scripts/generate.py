@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 import sys
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 from catalogue import json_text
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -270,38 +273,44 @@ def render_snippets(data: dict) -> str:
     return json_text({name: {"prefix": name, "body": name} for name in names})
 
 
-def generated_files(root: Path = ROOT) -> dict[Path, str]:
-    """Return all editor output paths and their generated content."""
+def generated_files(root: Path = ROOT, *, language: str | None = None) -> dict[Path, str]:
+    """Return the selected editor output paths and their generated content."""
     result = {}
-    for language, extension, renderer in (("aster", "codeastersyntax", render_aster),
-                                          ("gmsh", "gmshsyntax", render_gmsh)):
-        data = load_catalogue(root / "catalogues" / f"{language}.json", language)
+    for name, runtime, extension, renderer in (
+        ("aster", "codeaster", "codeastersyntax", render_aster),
+        ("gmsh", "gmsh", "gmshsyntax", render_gmsh),
+    ):
+        if language is not None and name != language:
+            continue
+        data = load_catalogue(root / "catalogues" / f"{name}.json", name)
         vim, tm = renderer(data)
-        result[root / "vim" / "syntax" / f"{language}.vim"] = vim
+        result[root / "vim" / runtime / "syntax" / f"{name}.vim"] = vim
         folder = root / "vscode" / extension
-        result[folder / "syntaxes" / f"{language}.tmLanguage.json"] = tm
-        result[folder / f"{language}.snippets.json"] = render_snippets(data)
+        result[folder / "syntaxes" / f"{name}.tmLanguage.json"] = tm
+        result[folder / f"{name}.snippets.json"] = render_snippets(data)
     return result
 
 
 def main() -> int:
     """Generate files or report paths whose generated contents have changed."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--language", choices=("aster", "gmsh"), help="generate or check one language")
     parser.add_argument("--check", action="store_true", help="report missing or stale generated files")
     args = parser.parse_args()
+    outdated = []
     try:
-        files = generated_files()
+        for path, content in generated_files(language=args.language).items():
+            encoded = content.encode("utf-8")
+            if path.is_file() and path.read_bytes() == encoded:
+                continue
+            if args.check:
+                outdated.append(path.relative_to(ROOT))
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(encoded)
     except (OSError, ValueError) as error:
         print(f"Catalogue generation: {error}", file=sys.stderr)
         return 1
-    outdated = []
-    for path, content in files.items():
-        encoded = content.encode("utf-8")
-        if args.check:
-            if not path.is_file() or path.read_bytes() != encoded:
-                outdated.append(path.relative_to(ROOT))
-        elif not path.is_file() or path.read_bytes() != encoded:
-            path.write_bytes(encoded)
     if outdated:
         for path in outdated:
             print(f"Out of date: {path}", file=sys.stderr)
