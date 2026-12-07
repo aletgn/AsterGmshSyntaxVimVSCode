@@ -1,27 +1,47 @@
 {
   "name": "gmshsyntax",
-  "displayName": "GmshSyntax",
-  "description": "Syntax highlight for Gmsh",
-  "version": "0.0.1",
-  "publisher": "Alessandro Tognan",
-  "license":"GPL-3.0-only",
+  "displayName": "Gmsh Syntax",
+  "description": "Syntax highlighting for Gmsh geometry and mesh scripts.",
+  "version": "1.0.0",
+  "publisher": "AlessandroTognan",
+  "license": "GPL-3.0-only",
   "engines": {
     "vscode": "^1.95.0"
   },
   "categories": [
     "Programming Languages"
   ],
+  "keywords": [
+    "Gmsh",
+    "mesh",
+    "syntax highlighting"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "gmsh",
-      "aliases": ["Gmsh", "gmsh"],
-      "extensions": [".geo"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "gmsh",
-      "scopeName": "source.cpp.gmsh",
-      "path": "./syntaxes/gmsh.tmLanguage.json"
-    }]
+    "languages": [
+      {
+        "id": "gmsh",
+        "aliases": [
+          "Gmsh",
+          "gmsh"
+        ],
+        "extensions": [
+          ".geo"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "gmsh",
+        "scopeName": "source.gmsh",
+        "path": "./syntaxes/gmsh.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "gmsh",
+        "path": "./gmsh.snippets.json"
+      }
+    ]
   }
 }

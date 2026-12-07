@@ -1,27 +1,47 @@
 {
   "name": "codeastersyntax",
-  "displayName": "CodeAsterSyntax",
-  "description": "Syntax highlight for code_aster",
-  "version": "0.0.1",
-  "publisher": "Alessandro Tognan",
-  "license":"GPL-3.0-only",
+  "displayName": "Code_Aster Syntax",
+  "description": "Python and Code_Aster syntax highlighting for .comm files.",
+  "version": "1.0.0",
+  "publisher": "AlessandroTognan",
+  "license": "GPL-3.0-only",
   "engines": {
     "vscode": "^1.95.0"
   },
   "categories": [
     "Programming Languages"
   ],
+  "keywords": [
+    "Code_Aster",
+    "finite element",
+    "syntax highlighting"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "aster",
-      "aliases": ["code_aster", "aster"],
-      "extensions": [".comm"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "aster",
-      "scopeName": "source.python.aster",
-      "path": "./syntaxes/aster.tmLanguage.json"
-    }]
+    "languages": [
+      {
+        "id": "aster",
+        "aliases": [
+          "Code_Aster",
+          "aster"
+        ],
+        "extensions": [
+          ".comm"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "aster",
+        "scopeName": "source.python.aster",
+        "path": "./syntaxes/aster.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "aster",
+        "path": "./aster.snippets.json"
+      }
+    ]
   }
 }

@@ -1,0 +1,40 @@
+from code_aster.Commands import *
+from code_aster.Cata.Syntax import _F
+
+DEBUT()
+E = 2.1e+11
+NU = 0.3
+mesh = LIRE_MAILLAGE(UNITE=20, FORMAT="MED")
+model = AFFE_MODELE(
+    MAILLAGE=mesh,
+    AFFE=_F(TOUT="OUI", PHENOMENE="MECANIQUE", MODELISATION="3D"),
+)
+steel = DEFI_MATERIAU(
+    ELAS=_F(E=max((E), 1.0e+9), NU=NU),
+)
+materials = AFFE_MATERIAU(MAILLAGE=mesh, AFFE=_F(TOUT="OUI", MATER=steel))
+clamp = AFFE_CHAR_MECA(MODELE=model, DDL_IMPO=_F(GROUP_NO="fixed", DX=0, DY=0, DZ=0))
+load = AFFE_CHAR_MECA(MODELE=model, FORCE_FACE=_F(GROUP_MA="face", FZ=-3.0e-4))
+result = MECA_STATIQUE(
+    MODELE=model, CHAM_MATER=materials, EXCIT=(_F(CHARGE=clamp), _F(CHARGE=load)),
+)
+result = CALC_CHAMP(reuse=result, RESULTAT=result, CONTRAINTE=("SIGM_ELNO",))
+IMPR_RESU(FORMAT="MED", RESU=_F(RESULTAT=result))
+FIN()
+
+# DEFI_MATERIAU(ELAS=_F(E=E))
+plain = "DEFI_MATERIAU(ELAS=_F(E=E))"
+triple = '''A solver command appearing in documentation:
+>>> DEFI_MATERIAU(ELAS=_F(E=E))
+'''
+report = f"DEFI_MATERIAU(): {E:.2e}"
+multiline = f"""Material catalogue example:
+{_F(E=E)}
+"""
+interpolated_string = f"{str('LIRE_MAILLAGE()')}"
+symbol = LIRE_MAILLAGE
+LIRE_MAILLAGEX = dict
+ordinary = LIRE_MAILLAGEX(E=E, ELAS=E)
+nested = dict(value=_F(ELAS=(_F(E=E), _F(NU=NU))))
+comparison = _F(INFO=(E == NU))
+separate = _F(E=dict(E=E), NU=NU)

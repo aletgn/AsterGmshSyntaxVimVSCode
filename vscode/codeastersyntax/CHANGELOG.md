@@ -1,10 +1,19 @@
-# Change Log
+# Changelog
 
-All notable changes to the "codeastersyntax" extension will be documented in this file.
+## [1.0.0]
 
-Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
+- First stable release.
+- Improved syntax highlighting based on upstream keyword catalogues.
+- Added simple keyword autocompletion.
+- Introduced reproducible grammar generation and VSIX packaging.
+- Added regression tests documentation.
 
-## [Unreleased]
+## [0.1.0]
 
-- 2025/02/18. Initial release.
-- 2025/06/08. Add keywords and comment support (inherited from Python).
+- Generate the grammar from the shared Code_Aster 16.8.0 catalogue.
+- Scope calls, `_F` constructors and context-sensitive operands alongside the bundled Python grammar.
+- Use Python line comments and align bracket, indentation and extension settings with `.comm` files.
+
+## [0.0.1]
+
+- Initial Python-based syntax highlighting.
