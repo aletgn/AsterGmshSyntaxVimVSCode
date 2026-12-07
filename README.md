@@ -1,6 +1,6 @@
-# Code_Aster and Gmsh syntax highlighting for Vim and Visual Studio Code
+# Code_Aster and Gmsh Syntax Highlighting for Vim and Visual Studio Code
 
-## Build from a fresh checkout
+## Build From a Fresh Checkout
 
 Select the upstream source archives manually. Bare archive names resolve under `~/Downloads/src/`. Use `./` for paths relative to your current directory or supply absolute paths. Upstream versions default to `0.0.0` and are recorded in the catalogues. VSIX filenames use the extension versions in `package.json`.
 
@@ -16,7 +16,7 @@ To work on one language, run `bash build.sh --interactive`. Select the language 
 
 You can invoke `build.sh` by its path from any working directory. Use the same approach for the following commands when running them outside the repository root.
 
-## Run individual steps
+## Run Individual Steps
 
 The following example builds Code_Aster. Use `extract_gmsh.py`, `gmsh`, and `gmshsyntax` for Gmsh.
 
