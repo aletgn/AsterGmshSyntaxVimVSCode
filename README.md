@@ -40,3 +40,12 @@ After generation, run `bash install_vim.sh aster` for `.comm` files, `bash insta
 ## Install for VS Code
 
 In VS Code, choose **Install from VSIX** and select the language’s VSIX file from `release/`.
+
+## Upstream sources
+
+The keyword catalogues are generated from the official Code_Aster and Gmsh source archives, available at:
+
+- [Code_Aster source releases](https://gitlab.com/codeaster/src/-/tags)
+- [Gmsh source releases](https://gmsh.info/src/)
+
+The upstream source archives and generated catalogues are not distributed with this repository. Users must obtain the source archives separately to regenerate the syntax highlighting and autocompletion files.

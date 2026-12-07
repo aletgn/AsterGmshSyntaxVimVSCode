@@ -2,8 +2,8 @@
   "name": "gmshsyntax",
   "displayName": "Gmsh Syntax",
   "description": "Syntax highlighting for Gmsh geometry and mesh scripts.",
-  "version": "0.1.0",
-  "publisher": "Alessandro-Tognan",
+  "version": "1.0.0",
+  "publisher": "AlessandroTognan",
   "license": "GPL-3.0-only",
   "engines": {
     "vscode": "^1.95.0"
